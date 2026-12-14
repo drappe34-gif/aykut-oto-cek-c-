@@ -5797,5 +5797,443 @@ window.addEventListener("pagehide",()=>{
   }
 })();
 </script>
+  <!-- AYKUT OTO CEKICI: EFT / HAVALE, ISLETME KOPYALA, KALDIGI SAYFADA KALMA & GUVENLIK -->
+<div id="aykutSuperAdminBankModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;">
+  <div style="width:100%;max-width:480px;background:#ffffff;color:#0f172a;border-radius:16px;padding:20px;box-shadow:0 20px 45px rgba(0,0,0,0.25);font-family:inherit;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:#2563eb;text-transform:uppercase;">Genel Yönetici Ayarları</div>
+        <h3 style="margin:2px 0 0;font-size:18px;font-weight:700;color:#0f172a;">EFT / Havale Hesap Bilgileri</h3>
+      </div>
+      <button type="button" onclick="closeBankSettingsModal()" style="border:none;background:#f1f5f9;color:#334155;width:32px;height:32px;border-radius:8px;cursor:pointer;font-weight:700;">✕</button>
+    </div>
+
+    <div style="display:grid;gap:12px;">
+      <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
+        Banka Adı
+        <input id="aykutAdminBankName" type="text" placeholder="Örn: Garanti Bankası" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
+      </label>
+
+      <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
+        Alıcı Ad Soyad / Unvan
+        <input id="aykutAdminBankHolder" type="text" placeholder="Örn: Cüneyt Ün" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
+      </label>
+
+      <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
+        IBAN
+        <input id="aykutAdminBankIban" type="text" placeholder="TR53 0006 2000 5950 0006 6773 76" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;text-transform:uppercase;" />
+      </label>
+
+      <div id="aykutBankSettingsMsg" style="min-height:18px;font-size:13px;font-weight:500;color:#0369a1;"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" onclick="closeBankSettingsModal()" style="padding:10px 14px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:600;cursor:pointer;">Kapat</button>
+        <button type="button" onclick="saveAykutBankSettings()" style="padding:10px 16px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">Kaydet ve Güncelle</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  if (window.__aykutCoreSuiteLoaded) return;
+  window.__aykutCoreSuiteLoaded = true;
+
+  const STORAGE_KEY = "aykut_cekici_eft_bank_v1";
+  const LAST_SCREEN_KEY = "aykut_cekici_last_screen_v1";
+  const DEFAULT_BANK = {
+    bankName: "GARANTİ BANKASI",
+    holderName: "CÜNEYT ÜN",
+    iban: "TR53 0006 2000 5950 0006 6773 76"
+  };
+
+  function isSensitiveText(str) {
+    return /(pass|sifre|şifre|token|secret|apikey|api_key|auth)/i.test(String(str || ""));
+  }
+
+  function saveLastScreen(labelText) {
+    try {
+      const prev = JSON.parse(localStorage.getItem(LAST_SCREEN_KEY) || "{}");
+      const cleanLabel = labelText && !isSensitiveText(labelText)
+        ? String(labelText).trim().replace(/\s+/g, " ").slice(0, 60)
+        : (prev.label || "");
+
+      // Çıkış veya sıfırlama butonlarını son ekran olarak kaydetme
+      if (/çıkış|kilitle|logout|kapat/i.test(cleanLabel)) return;
+
+      localStorage.setItem(LAST_SCREEN_KEY, JSON.stringify({
+        label: cleanLabel,
+        scrollY: Math.round(window.scrollY || prev.scrollY || 0),
+        updatedAt: Date.now()
+      }));
+    } catch (_) {}
+  }
+
+  function restoreLastScreen() {
+    try {
+      const raw = localStorage.getItem(LAST_SCREEN_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== "object") return;
+
+      let attempts = 0;
+      const maxAttempts = 12;
+      const timer = setInterval(() => {
+        attempts += 1;
+        let clicked = false;
+
+        if (saved.label && !isSensitiveText(saved.label)) {
+          const candidates = Array.from(document.querySelectorAll("button, a, [role='tab']"))
+            .filter((el) => {
+              if (!el || el.id?.startsWith("aykut")) return false;
+              const txt = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
+              return txt === saved.label;
+            });
+
+          const target = candidates[0];
+          if (target && !target.__aykutRestoredOnce) {
+            target.__aykutRestoredOnce = true;
+            try {
+              target.click();
+              clicked = true;
+            } catch (_) {}
+          }
+        }
+
+        if (typeof saved.scrollY === "number" && saved.scrollY > 0) {
+          try { window.scrollTo(0, saved.scrollY); } catch (_) {}
+        }
+
+        if (clicked || attempts >= maxAttempts) {
+          clearInterval(timer);
+        }
+      }, 250);
+    } catch (_) {}
+  }
+
+  function isGeneralManagerActive() {
+    const bodyText = (document.body?.innerText || "").toLowerCase();
+    const isCompanyView =
+      bodyText.includes("işletme kodu:") ||
+      bodyText.includes("toplam gelir (işler + ek)") ||
+      bodyText.includes("ödeme bildirimi gönderildi") ||
+      bodyText.includes("ödemeyi bildir");
+
+    const explicitSuperAdminPanel =
+      bodyText.includes("süper yönetici paneli") ||
+      bodyText.includes("tüm işletmeler") ||
+      bodyText.includes("işletme onayları");
+
+    if (explicitSuperAdminPanel && !isCompanyView) return true;
+    if (window.isSuperAdmin === true) return true;
+    if (typeof window.currentUserRole === "string" && /^(super_admin|superadmin|genel_yonetici)$/i.test(window.currentUserRole.trim())) {
+      return true;
+    }
+    return false;
+  }
+
+  function resolveDbBaseUrl() {
+    if (typeof window.DB_URL === "string" && window.DB_URL.trim()) {
+      return window.DB_URL.trim().replace(/\/+$/, "");
+    }
+    return "https://aykut-oto-cekici-default-rtdb.firebaseio.com";
+  }
+
+  function resolveAuthToken() {
+    if (typeof window.getAuthToken === "function") {
+      try { return window.getAuthToken() || ""; } catch (_) {}
+    }
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("firebase:authUser:")) {
+          const parsed = JSON.parse(localStorage.getItem(k) || "{}");
+          if (parsed?.stsTokenManager?.accessToken) {
+            return parsed.stsTokenManager.accessToken;
+          }
+        }
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  function getBankEndpoint() {
+    const base = resolveDbBaseUrl();
+    const token = resolveAuthToken();
+    const path = `${base}/aykut_cekici_system_settings_v1/bankTransfer.json`;
+    return token ? `${path}?auth=${encodeURIComponent(token)}` : path;
+  }
+
+  function sanitizeSettings(raw) {
+    return {
+      bankName: String(raw?.bankName || DEFAULT_BANK.bankName).trim(),
+      holderName: String(raw?.holderName || DEFAULT_BANK.holderName).trim(),
+      iban: String(raw?.iban || DEFAULT_BANK.iban).trim().toUpperCase()
+    };
+  }
+
+  function getActiveSettings() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (cached && cached.iban) return sanitizeSettings(cached);
+    } catch (_) {}
+    return DEFAULT_BANK;
+  }
+
+  function showToastNotice(message) {
+    if (!document.body) return;
+    let toast = document.getElementById("aykutCopyToast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "aykutCopyToast";
+      toast.style.cssText =
+        "position:fixed;bottom:70px;right:18px;z-index:9995;background:#15803d;color:#ffffff;padding:10px 14px;border-radius:10px;font-size:12px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,0.2);transition:opacity 0.25s ease;";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.style.opacity = "1";
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => {
+      toast.style.opacity = "0";
+    }, 2400);
+  }
+
+  async function copyBankDetailsForCompany() {
+    const info = getActiveSettings();
+    const textToCopy = `Alıcı Ad Soyad / Unvan: ${info.holderName}\nIBAN: ${info.iban}`;
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(textToCopy);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = textToCopy;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      showToastNotice("Ad Soyad ve IBAN kopyalandı.");
+    } catch (_) {
+      showToastNotice("Kopyalama başarısız oldu.");
+    }
+  }
+
+  function replaceLabelValueInElement(el, labelPrefix, newValue) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const txt = node.nodeValue || "";
+      if (txt.includes(labelPrefix)) {
+        const parts = txt.split(labelPrefix);
+        const after = parts.slice(1).join(labelPrefix).trim();
+
+        if (after.length > 0) {
+          node.nodeValue = `${parts[0]}${labelPrefix} ${newValue}`;
+          return true;
+        }
+
+        const parent = node.parentElement;
+        if (parent) {
+          const nextEl = parent.nextElementSibling;
+          if (nextEl) {
+            nextEl.textContent = newValue;
+            return true;
+          }
+          const nextText = node.nextSibling;
+          if (nextText && nextText.nodeType === Node.TEXT_NODE) {
+            nextText.nodeValue = ` ${newValue}`;
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  function applySettingsToDom(raw) {
+    const data = sanitizeSettings(raw);
+
+    const bankInput = document.getElementById("aykutAdminBankName");
+    const holderInput = document.getElementById("aykutAdminBankHolder");
+    const ibanInput = document.getElementById("aykutAdminBankIban");
+    if (bankInput && document.activeElement !== bankInput) bankInput.value = data.bankName;
+    if (holderInput && document.activeElement !== holderInput) holderInput.value = data.holderName;
+    if (ibanInput && document.activeElement !== ibanInput) ibanInput.value = data.iban;
+
+    const containers = Array.from(document.querySelectorAll("div, p, li, tr, section"))
+      .filter((el) => {
+        if (!el.textContent || el.closest("#aykutSuperAdminBankModal")) return false;
+        const t = el.textContent;
+        return t.includes("EFT / HAVALE İLE ÖDEME") || (t.includes("Banka:") && t.includes("IBAN:"));
+      });
+
+    containers.sort((a, b) => a.textContent.length - b.textContent.length);
+    const targetBox = containers[0];
+    if (!targetBox) return;
+
+    replaceLabelValueInElement(targetBox, "Banka:", data.bankName);
+    replaceLabelValueInElement(targetBox, "Alıcı Ad Soyad / Unvan:", data.holderName);
+    replaceLabelValueInElement(targetBox, "IBAN:", data.iban);
+  }
+
+  function syncActionButtonState() {
+    if (!document.body) return;
+    let btn = document.getElementById("aykutOpenBankSettingsBtn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "aykutOpenBankSettingsBtn";
+      btn.type = "button";
+      btn.style.cssText =
+        "position:fixed;bottom:18px;right:18px;z-index:9990;padding:10px 14px;border-radius:12px;border:none;background:#0f172a;color:#ffffff;font-weight:700;font-size:13px;box-shadow:0 10px 25px rgba(15,23,42,0.25);cursor:pointer;";
+      document.body.appendChild(btn);
+    }
+
+    if (isGeneralManagerActive()) {
+      btn.textContent = "IBAN / Havale Ayarla";
+      btn.onclick = window.openBankSettingsModal;
+    } else {
+      const modal = document.getElementById("aykutSuperAdminBankModal");
+      if (modal) modal.style.display = "none";
+      btn.textContent = "Ad Soyad ve IBAN Kopyala";
+      btn.onclick = copyBankDetailsForCompany;
+    }
+  }
+
+  window.openBankSettingsModal = function () {
+    if (!isGeneralManagerActive()) {
+      copyBankDetailsForCompany();
+      return;
+    }
+    const modal = document.getElementById("aykutSuperAdminBankModal");
+    if (!modal) return;
+    applySettingsToDom(getActiveSettings());
+    const msg = document.getElementById("aykutBankSettingsMsg");
+    if (msg) msg.textContent = "";
+    modal.style.display = "flex";
+  };
+
+  window.closeBankSettingsModal = function () {
+    const modal = document.getElementById("aykutSuperAdminBankModal");
+    if (modal) modal.style.display = "none";
+  };
+
+  window.saveAykutBankSettings = async function () {
+    const msgEl = document.getElementById("aykutBankSettingsMsg");
+    const payload = {
+      bankName: (document.getElementById("aykutAdminBankName")?.value || "").trim(),
+      holderName: (document.getElementById("aykutAdminBankHolder")?.value || "").trim(),
+      iban: (document.getElementById("aykutAdminBankIban")?.value || "").trim().toUpperCase(),
+      updatedAt: Date.now()
+    };
+
+    if (!payload.bankName || !payload.holderName || !payload.iban) {
+      if (msgEl) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "Banka adı, alıcı adı ve IBAN zorunludur.";
+      }
+      return;
+    }
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    applySettingsToDom(payload);
+
+    try {
+      const res = await fetch(getBankEndpoint(), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (msgEl) {
+        if (res.ok) {
+          msgEl.style.color = "#15803d";
+          msgEl.textContent = "Kaydedildi ve veritabanıyla eşitlendi.";
+        } else {
+          msgEl.style.color = "#b45309";
+          msgEl.textContent = "Yerelde kaydedildi; RTDB yazma izni kontrol edilmeli.";
+        }
+      }
+    } catch (_) {
+      if (msgEl) {
+        msgEl.style.color = "#b45309";
+        msgEl.textContent = "Yerelde kaydedildi; ağ bağlantısı doğrulanmalı.";
+      }
+    }
+  };
+
+  function getActiveSettings() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (cached && cached.iban) return sanitizeSettings(cached);
+    } catch (_) {}
+    return DEFAULT_BANK;
+  }
+
+  async function initBankSettings() {
+    syncActionButtonState();
+    applySettingsToDom(getActiveSettings());
+    restoreLastScreen();
+
+    try {
+      const res = await fetch(getBankEndpoint());
+      if (res.ok) {
+        const remote = await res.json();
+        if (remote && typeof remote === "object" && remote.iban) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+          applySettingsToDom(remote);
+        }
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("button, a, [role='tab']");
+    if (btn && !btn.id?.startsWith("aykut")) {
+      saveLastScreen(btn.textContent || "");
+    }
+  }, true);
+
+  window.addEventListener("beforeunload", () => {
+    saveLastScreen("");
+  });
+
+  let syncScheduled = false;
+  const observer = new MutationObserver((mutations) => {
+    const touchesOwnNodes = mutations.some((m) =>
+      Array.from(m.addedNodes || []).some(
+        (n) =>
+          n.id === "aykutSuperAdminBankModal" ||
+          n.id === "aykutOpenBankSettingsBtn" ||
+          n.id === "aykutCopyToast"
+      )
+    );
+    if (touchesOwnNodes) return;
+
+    if (!syncScheduled) {
+      syncScheduled = true;
+      requestAnimationFrame(() => {
+        syncScheduled = false;
+        syncActionButtonState();
+        applySettingsToDom(getActiveSettings());
+      });
+    }
+  });
+
+  function start() {
+    initBankSettings();
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+})();
+</script>
 </body>
 </html>
