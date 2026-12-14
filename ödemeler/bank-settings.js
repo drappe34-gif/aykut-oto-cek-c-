@@ -23,17 +23,17 @@
           <div style="display:grid;gap:12px;">
             <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
               Banka Adı
-              <input id="aykutAdminBankName" type="text" placeholder="Örn: Türkiye İş Bankası" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
+              <input id="aykutAdminBankName" type="text" placeholder="Örn: Garanti Bankası" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
             </label>
 
             <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
               Alıcı Ad Soyad / Unvan
-              <input id="aykutAdminBankHolder" type="text" placeholder="Örn: Aykut Oto Tamir Bakım Çekici" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
+              <input id="aykutAdminBankHolder" type="text" placeholder="Örn: Cüneyt Ün" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;" />
             </label>
 
             <label style="display:grid;gap:6px;font-size:13px;font-weight:600;color:#1e293b;">
               IBAN
-              <input id="aykutAdminBankIban" type="text" placeholder="TR00 0000 0000 0000 0000 0000 00" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;text-transform:uppercase;" />
+              <input id="aykutAdminBankIban" type="text" placeholder="TR53 0006 2000 5950 0006 6773 76" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;color:#0f172a;text-transform:uppercase;" />
             </label>
 
             <div id="aykutBankSettingsMsg" style="min-height:18px;font-size:13px;font-weight:500;color:#0369a1;"></div>
@@ -54,18 +54,12 @@
     if (typeof window.DB_URL === "string" && window.DB_URL.trim()) {
       return window.DB_URL.trim().replace(/\/+$/, "");
     }
-    if (typeof window.FIREBASE_DB_URL === "string" && window.FIREBASE_DB_URL.trim()) {
-      return window.FIREBASE_DB_URL.trim().replace(/\/+$/, "");
-    }
     return "https://aykut-oto-cekici-default-rtdb.firebaseio.com";
   }
 
   function resolveAuthToken() {
     if (typeof window.getAuthToken === "function") {
       try { return window.getAuthToken() || ""; } catch (_) {}
-    }
-    if (typeof window.currentIdToken === "string" && window.currentIdToken) {
-      return window.currentIdToken;
     }
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -96,6 +90,40 @@
     };
   }
 
+  function replaceLabelValueInElement(el, labelPrefix, newValue) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const txt = node.nodeValue || "";
+      if (txt.includes(labelPrefix)) {
+        const parts = txt.split(labelPrefix);
+        const after = parts.slice(1).join(labelPrefix).trim();
+
+        // Değer aynı satırdaki metin düğümündeyse doğrudan değiştir
+        if (after.length > 0) {
+          node.nodeValue = `${parts[0]}${labelPrefix} ${newValue}`;
+          return true;
+        }
+
+        // Değer bir sonraki kardeş/iç düğümdeyse güncelle
+        const parent = node.parentElement;
+        if (parent) {
+          const nextEl = parent.nextElementSibling;
+          if (nextEl) {
+            nextEl.textContent = newValue;
+            return true;
+          }
+          const nextText = node.nextSibling;
+          if (nextText && nextText.nodeType === Node.TEXT_NODE) {
+            nextText.nodeValue = ` ${newValue}`;
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   function applySettingsToDom(raw) {
     const data = sanitizeSettings(raw);
 
@@ -106,156 +134,17 @@
     if (holderInput && document.activeElement !== holderInput) holderInput.value = data.holderName;
     if (ibanInput && document.activeElement !== ibanInput) ibanInput.value = data.iban;
 
-    const candidates = Array.from(document.querySelectorAll("div, p, li, tr, section"))
+    const containers = Array.from(document.querySelectorAll("div, p, li, tr, section"))
       .filter((el) => {
-        if (!el.textContent || el.children.length > 6) return false;
+        if (!el.textContent || el.closest("#aykutSuperAdminBankModal")) return false;
         const t = el.textContent;
-        return (
-          (t.includes("Banka:") || t.includes("Alıcı Ad Soyad / Unvan:") || t.includes("IBAN:")) &&
-          !el.closest("#aykutSuperAdminBankModal")
-        );
+        return t.includes("EFT / HAVALE İLE ÖDEME") || (t.includes("Banka:") && t.includes("IBAN:"));
       });
 
-    candidates.forEach((el) => {
-      if (el.textContent.includes("Banka:")) {
-        el.innerHTML = el.innerHTML.replace(/(Banka:\s*(?:<\/[^>]+>\s*)?)([^<\n]+)/i, (_, prefix) => `${prefix}${data.bankName}`);
-      }
-      if (el.textContent.includes("Alıcı Ad Soyad / Unvan:")) {
-        el.innerHTML = el.innerHTML.replace(/(Alıcı Ad Soyad \/ Unvan:\s*(?:<\/[^>]+>\s*)?)([^<\n]+)/i, (_, prefix) => `${prefix}${data.holderName}`);
-      }
-      if (el.textContent.includes("IBAN:")) {
-        el.innerHTML = el.innerHTML.replace(/(IBAN:\s*(?:<\/[^>]+>\s*)?)([^<\n]+)/i, (_, prefix) => `${prefix}${data.iban}`);
-      }
-    });
-  }
+    // En dar (iç) kutuyu seç
+    containers.sort((a, b) => a.textContent.length - b.textContent.length);
+    const targetBox = containers[0];
+    if (!targetBox) return;
 
-  function injectAdminTriggerButton() {
-    if (document.getElementById("aykutOpenBankSettingsBtn")) return;
-
-    const pageText = (document.body?.innerText || "").toLowerCase();
-    const isAdminContext =
-      pageText.includes("genel yönetici") ||
-      pageText.includes("süper admin") ||
-      pageText.includes("super admin") ||
-      pageText.includes("eft / havale ile ödeme");
-
-    if (!isAdminContext) return;
-
-    const btn = document.createElement("button");
-    btn.id = "aykutOpenBankSettingsBtn";
-    btn.type = "button";
-    btn.textContent = "IBAN / Havale Ayarla";
-    btn.style.cssText =
-      "position:fixed;bottom:18px;right:18px;z-index:9990;padding:10px 14px;border-radius:12px;border:none;background:#0f172a;color:#ffffff;font-weight:700;font-size:13px;box-shadow:0 10px 25px rgba(15,23,42,0.25);cursor:pointer;";
-    btn.onclick = window.openBankSettingsModal;
-    document.body.appendChild(btn);
-  }
-
-  window.openBankSettingsModal = function () {
-    injectModalHtml();
-    const modal = document.getElementById("aykutSuperAdminBankModal");
-    if (!modal) return;
-    try {
-      const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      applySettingsToDom(cached || DEFAULT_BANK);
-    } catch (_) {
-      applySettingsToDom(DEFAULT_BANK);
-    }
-    const msg = document.getElementById("aykutBankSettingsMsg");
-    if (msg) msg.textContent = "";
-    modal.style.display = "flex";
-  };
-
-  window.closeBankSettingsModal = function () {
-    const modal = document.getElementById("aykutSuperAdminBankModal");
-    if (modal) modal.style.display = "none";
-  };
-
-  window.saveAykutBankSettings = async function () {
-    const msgEl = document.getElementById("aykutBankSettingsMsg");
-    const payload = {
-      bankName: (document.getElementById("aykutAdminBankName")?.value || "").trim(),
-      holderName: (document.getElementById("aykutAdminBankHolder")?.value || "").trim(),
-      iban: (document.getElementById("aykutAdminBankIban")?.value || "").trim().toUpperCase(),
-      updatedAt: Date.now()
-    };
-
-    if (!payload.bankName || !payload.holderName || !payload.iban) {
-      if (msgEl) {
-        msgEl.style.color = "#dc2626";
-        msgEl.textContent = "Banka adı, alıcı adı ve IBAN zorunludur.";
-      }
-      return;
-    }
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    applySettingsToDom(payload);
-
-    try {
-      const res = await fetch(getBankEndpoint(), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (msgEl) {
-        if (res.ok) {
-          msgEl.style.color = "#15803d";
-          msgEl.textContent = "Kaydedildi ve veritabanıyla eşitlendi.";
-        } else {
-          msgEl.style.color = "#b45309";
-          msgEl.textContent = "Yerelde kaydedildi; RTDB yazma izni (superAdmin) kontrol edilmeli.";
-        }
-      }
-    } catch (_) {
-      if (msgEl) {
-        msgEl.style.color = "#b45309";
-        msgEl.textContent = "Yerelde kaydedildi; ağ bağlantısı doğrulanmalı.";
-      }
-    }
-  };
-
-  async function initBankSettings() {
-    injectModalHtml();
-    try {
-      const cached = localStorage.getItem(STORAGE_KEY);
-      applySettingsToDom(cached ? JSON.parse(cached) : DEFAULT_BANK);
-    } catch (_) {
-      applySettingsToDom(DEFAULT_BANK);
-    }
-
-    injectAdminTriggerButton();
-
-    try {
-      const res = await fetch(getBankEndpoint());
-      if (res.ok) {
-        const remote = await res.json();
-        if (remote && typeof remote === "object") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
-          applySettingsToDom(remote);
-        }
-      }
-    } catch (_) {}
-  }
-
-  const observer = new MutationObserver(() => {
-    injectModalHtml();
-    injectAdminTriggerButton();
-    try {
-      const cached = localStorage.getItem(STORAGE_KEY);
-      if (cached) applySettingsToDom(JSON.parse(cached));
-    } catch (_) {}
-  });
-
-  function start() {
-    initBankSettings();
-    if (document.body) {
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
-})();
+    replaceLabelValueInElement(targetBox, "Banka:", data.bankName);
+    replaceLabelValueInElement(targetBox, "Alıcı Ad Soyad / Unvan:", data.holder
