@@ -1,9 +1,9 @@
 (function () {
   const STORAGE_KEY = "aykut_cekici_eft_bank_v1";
   const DEFAULT_BANK = {
-    bankName: "Kendi Bankanız (Örn: Türkiye İş Bankası)",
-    holderName: "Ad Soyad veya Şirket Unvanınız",
-    iban: "TR00 0000 0000 0000 0000 0000 00"
+    bankName: "GARANTİ BANKASI",
+    holderName: "CÜNEYT ÜN",
+    iban: "TR53 0006 2000 5950 0006 6773 76"
   };
 
   function injectModalHtml() {
